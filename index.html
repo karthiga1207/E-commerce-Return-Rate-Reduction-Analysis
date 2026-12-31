@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ReturnGuard - Return Risk Checker</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Segoe UI,Arial,sans-serif;background:#eef2ff;color:#1e293b}
+header{background:#272473;color:#fff;text-align:center;padding:24px 12px}
+header p{opacity:.85;margin-top:4px}
+main{max-width:900px;margin:24px auto;padding:0 16px;display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.card{background:#fff;border-radius:14px;padding:22px;box-shadow:0 6px 20px rgba(30,41,59,.08)}
+label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
+select,input{width:100%;padding:9px;border:1px solid #cbd5e1;border-radius:8px;font-size:15px}
+#result{text-align:center}
+#score{font-size:64px;font-weight:700;margin-top:20px}
+#level{display:inline-block;padding:6px 18px;border-radius:20px;color:#fff;font-weight:600}
+.bar{height:14px;background:#e2e8f0;border-radius:8px;margin:20px 0;overflow:hidden}
+#fill{height:100%;transition:.3s}
+ul{text-align:left;padding-left:20px;line-height:1.7;font-size:14px}
+footer{text-align:center;font-size:13px;color:#64748b;padding:16px}
+</style>
+</head>
+<body>
+<header>
+  <h1>E-commerce Return Rate Reduction Analysis</h1>
+  <p>ReturnGuard: Check the return risk of an order</p>
+</header>
+<main>
+  <section class="card">
+    <label for="category">Category</label>
+    <select id="category"><option>Clothing</option><option>Footwear</option><option>Electronics</option><option>Home</option><option>Beauty</option></select>
+    <label for="supplier">Supplier</label>
+    <select id="supplier"><option>S1</option><option>S2</option><option>S3</option><option>S4</option><option>S5</option></select>
+    <label for="region">Region</label>
+    <select id="region"><option>South</option><option>North</option><option>East</option><option>West</option></select>
+    <label for="channel">Marketing channel</label>
+    <select id="channel"><option>Organic</option><option>Social Media</option><option>Email</option><option>Paid Ads</option></select>
+    <label for="payment">Payment method</label>
+    <select id="payment"><option>COD</option><option>UPI</option><option>Card</option></select>
+    <label for="price">Price (₹)</label>
+    <input id="price" type="number" min="150" max="30000" value="1500">
+    <label for="discount">Discount (%)</label>
+    <input id="discount" type="number" min="0" max="50" value="20">
+    <label for="days">Delivery days</label>
+    <input id="days" type="number" min="1" max="12" value="5">
+  </section>
+
+  <section class="card" id="result">
+    <h2>Return probability</h2>
+    <div id="score"></div>
+    <span id="level"></span>
+    <div class="bar"><div id="fill"></div></div>
+    <h3>Suggestions</h3>
+    <ul id="tips"></ul>
+  </section>
+</main>
+<footer>Logistic regression model trained on synthetic data. For learning and demonstration only.</footer>
+
+<script>
+const intercept = -3.1648579296310895;
+const coef = {
+  price_k: 0.016560362608389775, discount_pct: 0.01502008525765425, delivery_days: 0.14910660781559265,
+  category_Clothing: 1.8214461727192826, category_Electronics: 0.9109382871535625,
+  category_Footwear: 1.403840001722759, category_Home: 0.405436338538793,
+  supplier_S2: -0.039866591696666995, supplier_S3: 0.008413455097383232,
+  supplier_S4: 0.7389117655864456, supplier_S5: 0.019156972390950305,
+  region_North: -0.14718650527394894, region_South: -0.12184399319880995, region_West: -0.07138951029929962,
+  "marketing_channel_Organic": 0.03013911437868837, "marketing_channel_Paid Ads": 0.32493524131687557,
+  "marketing_channel_Social Media": 0.03543049723618661,
+  payment_method_Card: -0.7372581750435726, payment_method_UPI: -0.6182367158711732
+};
+const $ = id => document.getElementById(id);
+
+function predict() {
+  let z = intercept
+    + coef.price_k * $("price").value / 1000
+    + coef.discount_pct * $("discount").value
+    + coef.delivery_days * $("days").value;
+  // options without a coefficient are the model's base values (adds 0)
+  [["category","category"],["supplier","supplier"],["region","region"],
+   ["channel","marketing_channel"],["payment","payment_method"]]
+    .forEach(([id, col]) => z += coef[col + "_" + $(id).value] || 0);
+
+  const p = 1 / (1 + Math.exp(-z));
+  const [level, color] = p > 0.5 ? ["High Risk", "#ef4444"]
+                       : p > 0.25 ? ["Medium Risk", "#f59e0b"]
+                       : ["Low Risk", "#10b981"];
+  $("score").textContent = Math.round(p * 100) + "%";
+  $("score").style.color = color;
+  $("level").textContent = level;
+  $("level").style.background = color;
+  $("fill").style.width = p * 100 + "%";
+  $("fill").style.background = color;
+
+  const tips = [];
+  if ($("days").value > 6) tips.push("Deliver faster: long delivery raises risk.");
+  if ($("payment").value === "COD") tips.push("Encourage UPI or card payment.");
+  if ($("supplier").value === "S4") tips.push("Review quality checks for supplier S4.");
+  if ($("discount").value >= 30) tips.push("Review heavy discounts.");
+  if ($("channel").value === "Paid Ads") tips.push("Check that ads describe the product accurately.");
+  if ($("category").value === "Clothing" || $("category").value === "Footwear") tips.push("Show a clear size guide.");
+  if (!tips.length) tips.push("No major risk factor found.");
+  $("tips").innerHTML = tips.map(t => "<li>" + t + "</li>").join("");
+}
+document.querySelectorAll("select,input").forEach(el => el.addEventListener("input", predict));
+predict();
+</script>
+</body>
+</html>
